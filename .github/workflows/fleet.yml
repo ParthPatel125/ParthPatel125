@@ -10,8 +10,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency: fleet
 
@@ -19,14 +17,10 @@ jobs:
   sail:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Count contributions per month
-        id: data
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -36,14 +30,10 @@ jobs:
           done
           gh api graphql -f query="$q } }" > /tmp/contrib.json
           node fleet/tools/build_data.mjs /tmp/contrib.json fleet/public/fleet.json
-          if [ "${{ github.event_name }}" = schedule ] && git diff --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
-
       - uses: actions/setup-node@v4
-        if: steps.data.outputs.changed == 'true'
         with: { node-version: 24 }
 
-      - name: Build the page and film the banner
-        if: steps.data.outputs.changed == 'true'
+      - name: Draw the picture
         working-directory: fleet
         run: |
           npm ci
@@ -54,7 +44,6 @@ jobs:
           node tools/capture.mjs /tmp/out http://localhost:5199/ --soft
 
       - name: Publish the pictures
-        if: steps.data.outputs.changed == 'true'
         uses: crazy-max/ghaction-github-pages@v4
         with:
           target_branch: fleet-output
@@ -62,19 +51,3 @@ jobs:
           jekyll: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Update the numbers in the README
-        if: steps.data.outputs.changed == 'true'
-        run: |
-          node fleet/tools/build_readme.mjs fleet/public/fleet.json README.md
-          git diff --quiet && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Fleet: today's numbers" && git push
-
-      - uses: actions/upload-pages-artifact@v3
-        if: steps.data.outputs.changed == 'true'
-        with: { path: fleet/dist }
-      - uses: actions/deploy-pages@v4
-        if: steps.data.outputs.changed == 'true'
-        id: pages
