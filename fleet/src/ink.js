@@ -1,17 +1,17 @@
-// The fleet as one manga panel. No words: big sails carry my projects, small boats are my public repos,
-// and the dots of the sky are my contribution calendar (53 weeks x 7 days, bigger dot = bigger day).
+// The fleet as one manga panel. No words: each ship is a month, its sail is that month's contribution calendar
+// (a row per week, Sunday first, bigger square = bigger day), and busier months sail bigger ships.
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Ocean } from './ocean.js'
 import { foamTexture, seaGeometry, MAX_SHIPS } from './water.js'
 
-const q = new URLSearchParams(location.search), W = +(q.get('w') ?? 1200), H = Math.round(W * .44), SS = +(q.get('ss') ?? 2), LOOP = 8
+const q = new URLSearchParams(location.search), W = +(q.get('w') ?? 1200), H = Math.round(W * .38), SS = +(q.get('ss') ?? 2), LOOP = 8
 const base = import.meta.env.BASE_URL
 const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector('#c'), preserveDrawingBuffer: true })
 renderer.setPixelRatio(SS); renderer.setSize(W, H); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
 const PW = W * SS, PH = H * SS, px = PW / 2400                                   // pen widths are set for a 2400 px wide page
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, W / H, .5, 9000)
-cam.position.set(-3, 5.2, 42); cam.lookAt(1, 7.4, -20); cam.updateMatrixWorld()
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24.3, W / H, .5, 9000)
+cam.position.set(-3, 5.2, 42); cam.lookAt(1, 5.5, -20); cam.updateMatrixWorld()
 const sunDir = new THREE.Vector3(-.22, .46, .86).normalize()
 const sun = new THREE.DirectionalLight(0xffffff, Math.PI); sun.position.copy(sunDir).multiplyScalar(160).add(new THREE.Vector3(5, 0, -25)); sun.target.position.set(5, 0, -25)
 sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04
@@ -23,19 +23,25 @@ function mark(draw) {
   g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 512); g.fillStyle = g.strokeStyle = '#000'; g.lineCap = 'round'; draw(g)
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t
 }
-const MARKS = {
-  tuppi: mark(g => { g.beginPath(); g.arc(256, 256, 250, 0, 7); g.fill(); g.fillStyle = g.strokeStyle = '#fff'; g.beginPath(); g.arc(256, 197, 105, 0, 7); g.fill(); g.lineWidth = 46; g.beginPath(); g.arc(256, 231, 159, Math.PI * .25, Math.PI * .75); g.stroke() }),
-  stackd: mark(g => { for (const [x, y, l, r] of [[40, 50, 76, 22], [84, 192, 22, 76], [40, 334, 76, 22]]) { g.beginPath(); g.roundRect(x, y, 388, 126, [l, r, r, l]); g.fill() } }),
-  lockd: mark(g => { g.lineWidth = 52; g.beginPath(); g.moveTo(150, 240); g.lineTo(150, 150); g.arc(256, 150, 106, Math.PI, 0); g.lineTo(362, 240); g.stroke(); g.beginPath(); g.roundRect(72, 220, 368, 270, 56); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(256, 335, 42, 0, 7); g.fill(); g.fillRect(238, 340, 36, 90) }),
-  locket: mark(g => { g.beginPath(); g.moveTo(256, 470); g.bezierCurveTo(-60, 250, 60, 20, 256, 140); g.bezierCurveTo(452, 20, 572, 250, 256, 470); g.fill() })
+const base_ = (await (await fetch(`${base}fleet.json`)).json()).months
+const today = q.get('today') ?? new Date().toLocaleDateString('en-CA'), [ty, tm] = today.split('-').map(Number)
+const recent = base_.filter(m => { const [y, mo] = m.month.split('-').map(Number), ago = (ty - y) * 12 + tm - mo; return ago >= 0 && ago < 12 })
+function calendar(m) {
+  const [y, mo] = m.month.split('-').map(Number), lead = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay(), len = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+  const rows = Math.ceil((lead + len) / 7), cell = 512 / 7, top = (512 - rows * cell) / 2
+  const t = mark(g => { for (let d = 1; d <= len; d++) {
+    const i = lead + d - 1, n = m.days[d] ?? 0, w = cell * (n ? .58 + .32 * Math.min(1, Math.sqrt(n / 30)) : .15)
+    g.beginPath(); g.roundRect((i % 7 + .5) * cell - w / 2, top + (Math.floor(i / 7) + .5) * cell - w / 2, w, w, w * .12); g.fill()
+  } })
+  t.userData.rows = rows; return t
 }
-const FLEET = [
-  { model: 'drakkar', at: [9, -4], yaw: 31, mark: 'tuppi' },
-  { model: 'longship', at: [-21, -16], yaw: 40, mark: 'stackd' },
-  { model: 'longship', at: [33, -34], yaw: 30, mark: 'lockd' },
-  { model: 'longship', at: [-9, -52], yaw: 36, mark: 'locket' },
-  { model: 'faering', at: [-46, -52], yaw: 46 }, { model: 'faering', at: [-36, -96], yaw: 34 }, { model: 'karve', at: [22, -98], yaw: 40 }, { model: 'faering', at: [74, -92], yaw: 30 }
-]
+// busiest month leads, quiet months trail into the distance
+const SLOTS = [[9, -3, 27], [-17, -13, 34], [33, -32, 24], [-7, -40, 30], [-41, -46, 38], [5, -70, 28], [-16, -63, 34], [54, -53, 18], [46, -78, 22], [0, -108, 30], [-31, -128, 36], [15, -128, 26]]
+const FLEET = recent.sort((a, b) => b.commits - a.commits).map((m, i) => ({
+  month: m, model: m.commits >= 150 ? 'drakkar' : m.commits >= 10 ? 'longship' : 'faering', at: SLOTS[i].slice(0, 2), yaw: SLOTS[i][2] - (m.commits < 10 ? 62 : 0),   // the small boat's sail is set at an angle, so turn it to face us
+ 
+  size: m.commits >= 150 ? 1 : m.commits >= 10 ? .78 + .22 * Math.min(1, m.commits / 130) : 1, mark: calendar(m)
+}))
 
 // ---------- materials write drawing information, not colour ----------
 // buffer 0: light, pattern, object id, distance. buffer 1: normal, kind (1 sea, 2 wood, 3 cloth, 5 shield)
@@ -67,7 +73,7 @@ function inkMaterial(src, id, sail, markTex, box) {
 }
 
 const ocean = new Ocean(renderer, { size: 256, loop: LOOP, windAngle: 1.15, wind: 11 })
-const hulls = await (await fetch(`${base}models/hulls.json`)).json(), data = await (await fetch(`${base}fleet.json`)).json()
+const hulls = await (await fetch(`${base}models/hulls.json`)).json()
 const loader = new GLTFLoader(), models = {}
 await Promise.all([...new Set(FLEET.map(f => f.model))].map(async n => { models[n] = (await loader.loadAsync(`${base}models/${n}.glb`)).scene }))
 const ships = FLEET.map((f, i) => {
@@ -76,12 +82,12 @@ const ships = FLEET.map((f, i) => {
   body.traverse(o => {
     if (!o.isMesh) return
     const sail = /sail|ShipV_002/i.test(o.material.name); let box
-    if (sail && f.mark) { const b = o.geometry.boundingBox ?? (o.geometry.computeBoundingBox(), o.geometry.boundingBox), w = b.max.x - b.min.x, h = b.max.y - b.min.y; box = new THREE.Vector4((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2 + h * .03, Math.min(w, h) * .70, b.min.y)
+    if (sail && f.mark) { const b = o.geometry.boundingBox ?? (o.geometry.computeBoundingBox(), o.geometry.boundingBox), w = b.max.x - b.min.x, h = b.max.y - b.min.y; box = new THREE.Vector4((b.min.x + b.max.x) / 2 + (f.model === 'drakkar' ? w * .055 : 0), (b.min.y + b.max.y) / 2 + h * .03, Math.min(w * (f.model === 'drakkar' ? .71 : .78), h * .84 * 7 / f.mark.userData.rows), b.min.y)
       const view = Math.atan2(cam.position.x - f.at[0], cam.position.z - f.at[1]) - yaw; box.ax = new THREE.Vector3(Math.cos(view * .85), 0, -Math.sin(view * .85)); box.cz = (b.min.z * .35 + b.max.z * .65) }
-    o.material = inkMaterial(o.material, i + 2, sail, sail && f.mark ? MARKS[f.mark] : null, box); o.castShadow = o.receiveShadow = true
+    o.material = inkMaterial(o.material, i + 2, sail, sail && f.mark, box); o.castShadow = o.receiveShadow = true
   })
-  root.add(body); root.position.set(f.at[0], 0, f.at[1]); root.rotation.y = yaw; scene.add(root)
-  return { ...f, root, yaw, half: hulls[f.model].length / 2, beam: Math.max(...hulls[f.model].half) }
+  body.scale.setScalar(f.size); root.add(body); root.position.set(f.at[0], 0, f.at[1]); root.rotation.y = yaw; scene.add(root)
+  return { ...f, root, yaw, half: hulls[f.model].length / 2 * f.size, beam: Math.max(...hulls[f.model].half) * f.size }
 })
 const pad = (fn) => Array.from({ length: MAX_SHIPS }, (_, i) => ships[i] ? fn(ships[i]) : new THREE.Vector4(0, 0, 0, 1))
 
@@ -134,15 +140,11 @@ sea.frustumCulled = false; sea.position.set(cam.position.x, 0, cam.position.z); 
 
 // ---------- the page: pen lines, blacks, hatching, dots ----------
 const g = new THREE.WebGLRenderTarget(PW, PH, { count: 2, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
-const cal = new Float32Array(53 * 7 * 4), perDay = new Map(); for (const m of data.months) for (const d in m.days) perDay.set(`${m.month}-${String(d).padStart(2, '0')}`, m.days[d])
-const end = new Date((q.get('today') ?? new Date().toLocaleDateString('en-CA')) + 'T12:00:00Z'), start = new Date(end); start.setUTCDate(end.getUTCDate() - end.getUTCDay() - 52 * 7)
-for (let i = 0; i < 371; i++) { const d = new Date(start); d.setUTCDate(start.getUTCDate() + i); const n = perDay.get(d.toISOString().slice(0, 10)) ?? 0; cal[((i % 7) * 53 + Math.floor(i / 7)) * 4] = d > end ? 0 : n ? .20 + .27 * Math.min(1, Math.sqrt(n / 25)) : .07 }
-const calT = new THREE.DataTexture(cal, 53, 7, THREE.RGBAFormat, THREE.FloatType); calT.needsUpdate = true
 const horizon = () => { const v = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); v.y = 0; v.normalize().multiplyScalar(6000).add(cam.position).project(cam); return (v.y + 1) / 2 * PH }
 const page = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-  depthTest: false, uniforms: { a: { value: g.textures[0] }, b: { value: g.textures[1] }, cal: { value: calT }, res: { value: new THREE.Vector2(PW, PH) }, px: { value: px }, hz: { value: horizon() }, sunDir: { value: sunDir } },
+  depthTest: false, uniforms: { a: { value: g.textures[0] }, b: { value: g.textures[1] }, res: { value: new THREE.Vector2(PW, PH) }, px: { value: px }, hz: { value: horizon() }, sunDir: { value: sunDir } },
   vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }',
-  fragmentShader: `precision highp float; precision highp sampler2D; uniform sampler2D a,b,cal; uniform vec2 res; uniform float px,hz; uniform vec3 sunDir;
+  fragmentShader: `precision highp float; precision highp sampler2D; uniform sampler2D a,b; uniform vec2 res; uniform float px,hz; uniform vec3 sunDir;
   float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
   float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
   float strokes(vec2 p, vec2 d, float gap, float len, float ink, float seed){       // broken, tapering pen strokes
@@ -155,10 +157,7 @@ const page = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
   float rg(float x){ return ridge(x)*.56+ridge(x*2.3+4.)*.26+ridge(x*5.7)*.12+ridge(x*15.)*.06; }
   void main(){
     vec2 p=gl_FragCoord.xy, u=p/px; vec4 g=A(p), n=B(p); float kind=n.w, ink=0.;
-    if(kind<.5){                                                    // sky: one dot per day
-      float cell=res.x/53.; vec2 c=vec2(p.x,res.y-p.y)/cell; float row=floor(c.y);
-      float r=row<7.?texelFetch(cal,ivec2(int(c.x),int(row)),0).r:0.;
-      ink=(1.-smoothstep(r-.7/cell,r+.7/cell,length(fract(c)-.5)))*.46;
+    if(kind<.5){                                                    // sky: left as paper
       float x=u.x/2400., y=(p.y-hz)/px;                              // snow peaks on the horizon
       for(int i=0;i<2;i++){ float k=float(i), sx=x*(7.+k*5.)+k*9.+2.; float land=i==0?smoothstep(.10,.0,abs(x-.52)-.42):smoothstep(.34,.10,x)+smoothstep(.72,.92,x);
         float top=(k<.5?215.:120.)*pow(rg(sx),1.5)*land*1.5; if(y<top){ float sl=rg(sx+.02)-rg(sx-.02), depth=top-y;
@@ -171,8 +170,8 @@ const page = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
       float far=smoothstep(70.,150.,g.w), lit=g.x; vec3 N=n.xyz;
       vec2 dir=normalize(vec2(.35,1.)+.0001);
       if(kind>2.5&&kind<3.5){                                        // cloth: white, marks solid, folds hatched
-        float mk=1.-smoothstep(.45,.55,g.y); float sh=smoothstep(.62,.10,lit);
-        ink=max(strokes(u,normalize(vec2(1.,.55)),7.5,95.,sh*.62,1.), strokes(u,normalize(vec2(1.,-.25)),8.5,80.,smoothstep(.16,.0,lit)*.5,5.));
+        float mk=1.-smoothstep(.45,.55,g.y); float sh=smoothstep(.50,.08,lit);
+        ink=max(strokes(u,normalize(vec2(1.,.55)),7.5,95.,sh*.42,1.), strokes(u,normalize(vec2(1.,-.25)),8.5,80.,smoothstep(.16,.0,lit)*.5,5.));
         float worn=step(.93,vn(u*vec2(.35,.06))*.6+vn(u*.02)*.45);
         ink=max(ink, mk*(1.-worn*.9));
       } else if(kind>4.5){ ink=max(1.-step(.5,g.y), strokes(u,normalize(vec2(1.,.5)),5.5,40.,smoothstep(.3,.08,lit)*.6,7.));

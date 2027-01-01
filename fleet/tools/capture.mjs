@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core'
 import sharp from 'sharp'
 import { mkdirSync } from 'node:fs'
 const soft = process.argv.includes('--soft'), [out, url = 'http://localhost:5199/'] = process.argv.slice(2).filter(a => !a.startsWith('--'))
-const FPS = 8, LOOP = 8, W = 1200, H = Math.round(W * .44)
+const FPS = 8, LOOP = 8, W = 1200, H = Math.round(W * .38)
 mkdirSync(out, { recursive: true })
 const b = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome', args: soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--use-angle=metal', '--enable-gpu'] })
 const open = async (ss, scale) => {
